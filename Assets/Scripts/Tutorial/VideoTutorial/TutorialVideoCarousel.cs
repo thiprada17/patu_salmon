@@ -52,7 +52,6 @@ public class TutorialVideoCarousel : MonoBehaviour
 
     [Header("Scene Settings")]
     [SerializeField] private string tutorialSceneName = "TutorialVDO";
-    [SerializeField] private string mainSceneName = "main_game";
 
     private int currentTopicIndex = 0;
     private int currentVideoIndex = 0;
@@ -302,8 +301,17 @@ public class TutorialVideoCarousel : MonoBehaviour
         Scene tutorialScene =
             SceneManager.GetSceneByName(tutorialSceneName);
 
-        Scene mainScene =
-            SceneManager.GetSceneByName(mainSceneName);
+        string gameplaySceneName = CountrySelection.CurrentGameplaySceneName;
+        if (string.IsNullOrWhiteSpace(gameplaySceneName))
+        {
+            Debug.LogError(
+                $"No gameplay scene is configured for {CountrySelection.SelectedCountry}."
+            );
+            isClosing = false;
+            yield break;
+        }
+
+        Scene mainScene = SceneManager.GetSceneByName(gameplaySceneName);
 
         if (!tutorialScene.IsValid() || !tutorialScene.isLoaded)
         {

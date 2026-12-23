@@ -22,7 +22,7 @@ public class LoadingScreen : MonoBehaviour
     [SerializeField] private float minimumLoadingTime = 3f;
 
     [Header("Scene")]
-    [SerializeField] private string nextScene = "main_game";
+    [SerializeField] private string nextScene = "map";
 
     private bool isSending;
     private bool isRecoveringUserId;

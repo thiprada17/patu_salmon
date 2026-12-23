@@ -7,7 +7,6 @@ public class TutorialTransition : MonoBehaviour
 {
     [Header("Scene Settings")]
     [SerializeField] private string tutorialSceneName = "TutorialVDO";
-    [SerializeField] private string mainSceneName = "main_game";
 
     private bool isLoading;
     private bool isClosing;
@@ -61,8 +60,17 @@ public class TutorialTransition : MonoBehaviour
             yield break;
         }
 
-        Scene mainScene =
-            SceneManager.GetSceneByName(mainSceneName);
+        string gameplaySceneName = CountrySelection.CurrentGameplaySceneName;
+        if (string.IsNullOrWhiteSpace(gameplaySceneName))
+        {
+            Debug.LogError(
+                $"No gameplay scene is configured for {CountrySelection.SelectedCountry}."
+            );
+            isLoading = false;
+            yield break;
+        }
+
+        Scene mainScene = SceneManager.GetSceneByName(gameplaySceneName);
 
         if (mainScene.IsValid() && mainScene.isLoaded)
             SceneManager.SetActiveScene(tutorialScene);
@@ -88,12 +96,21 @@ public class TutorialTransition : MonoBehaviour
         Scene tutorialScene =
             SceneManager.GetSceneByName(tutorialSceneName);
 
-        Scene mainScene =
-            SceneManager.GetSceneByName(mainSceneName);
+        string gameplaySceneName = CountrySelection.CurrentGameplaySceneName;
+        if (string.IsNullOrWhiteSpace(gameplaySceneName))
+        {
+            Debug.LogError(
+                $"No gameplay scene is configured for {CountrySelection.SelectedCountry}."
+            );
+            isClosing = false;
+            yield break;
+        }
+
+        Scene mainScene = SceneManager.GetSceneByName(gameplaySceneName);
 
         if (!mainScene.IsValid() || !mainScene.isLoaded)
         {
-            Debug.LogError("Main scene is not loaded: " + mainSceneName);
+            Debug.LogError("Gameplay scene is not loaded: " + gameplaySceneName);
             isClosing = false;
             yield break;
         }

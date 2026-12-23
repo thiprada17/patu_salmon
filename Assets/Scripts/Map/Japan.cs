@@ -101,7 +101,11 @@ public class Japan : MonoBehaviour
         OpenPopup();
     }
 
-    public void OpenPopup() => SetPopup(true);
+    public void OpenPopup()
+    {
+        CountrySelection.TrySelect(CountryId.Japan);
+        SetPopup(true);
+    }
     public void ClosePopup() => SetPopup(false);
 
     private void SetPopup(bool active)

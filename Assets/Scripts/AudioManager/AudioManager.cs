@@ -77,7 +77,7 @@ public class AudioManager : MonoBehaviour
         string currentScene = SceneManager.GetActiveScene().name;
         PlayMusicForScene(currentScene);
 
-        if (currentScene == "main_game")
+        if (CountrySelection.IsGameplayScene(currentScene))
         {
             RegisterSceneAudioSources(SceneManager.GetActiveScene());
             ApplySFXVolume();
@@ -97,7 +97,7 @@ public class AudioManager : MonoBehaviour
     {
         PlayMusicForScene(scene.name);
 
-        if (scene.name == "main_game")
+        if (CountrySelection.IsGameplayScene(scene.name))
         {
             RegisterSceneAudioSources(scene);
             ApplySFXVolume();
@@ -108,6 +108,9 @@ public class AudioManager : MonoBehaviour
 
     private AudioClip GetBGMForScene(string sceneName)
     {
+        if (CountrySelection.IsGameplayScene(sceneName))
+            return mainGameBGM;
+
         switch (sceneName)
         {
             case "opening":
@@ -117,9 +120,6 @@ public class AudioManager : MonoBehaviour
             case "MapGameLoading":
             case "setting":
                 return mapBGM;
-
-            case "main_game":
-                return mainGameBGM;
 
             default:
                 return currentClip;
@@ -270,10 +270,13 @@ public class AudioManager : MonoBehaviour
 
         // Register the Coffee Bar sources before applying the slider. This
         // also covers sources on inactive station objects and scene reloads.
-        Scene mainGameScene = SceneManager.GetSceneByName("main_game");
-
-        if (mainGameScene.IsValid() && mainGameScene.isLoaded)
-            RegisterSceneAudioSources(mainGameScene);
+        string gameplaySceneName = CountrySelection.CurrentGameplaySceneName;
+        if (!string.IsNullOrWhiteSpace(gameplaySceneName))
+        {
+            Scene gameplayScene = SceneManager.GetSceneByName(gameplaySceneName);
+            if (gameplayScene.IsValid() && gameplayScene.isLoaded)
+                RegisterSceneAudioSources(gameplayScene);
+        }
 
         ApplySFXVolume();
 

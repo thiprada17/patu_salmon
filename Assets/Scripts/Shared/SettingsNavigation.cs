@@ -7,7 +7,8 @@ public static class SettingsNavigation
 
     public static void OpenFrom(string sourceScene)
     {
-        if (sourceScene == "map" || sourceScene == "main_game")
+        if (sourceScene == CountrySelection.MapSceneName ||
+            CountrySelection.IsGameplayScene(sourceScene))
             returnScene = sourceScene;
 
         Debug.Log("Opening Settings. Return scene saved: " + returnScene);

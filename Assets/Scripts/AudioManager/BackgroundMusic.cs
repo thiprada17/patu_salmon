@@ -124,10 +124,8 @@ public class BackgroundMusic : MonoBehaviour
         }
 
         // BGM 3: Gameplay
-        if (sceneName == "main_game")
-        {
+        if (CountrySelection.IsGameplayScene(sceneName))
             return 3;
-        }
 
         return 0;
     }

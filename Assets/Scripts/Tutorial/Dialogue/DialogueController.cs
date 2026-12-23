@@ -123,6 +123,8 @@ public class DialogueController : MonoBehaviour
     private void Start()
     {
         string sceneName = SceneManager.GetActiveScene().name;
+        bool isGameplayScene =
+            CountrySelection.IsCurrentGameplayScene(sceneName);
 
         Debug.Log(
             $"[DialogueController] Start. Scene={sceneName}, " +
@@ -131,7 +133,7 @@ public class DialogueController : MonoBehaviour
         );
 
         // Only run the dialogue in the map or gameplay scene.
-        if (sceneName != "map" && sceneName != "main_game")
+        if (sceneName != CountrySelection.MapSceneName && !isGameplayScene)
         {
             HideDialogueUI();
             return;
@@ -162,8 +164,8 @@ public class DialogueController : MonoBehaviour
             return;
         }
 
-        // Start the gameplay tutorial only in main_game.
-        if (sceneName == "main_game")
+        // Start the gameplay tutorial in the selected country's gameplay scene.
+        if (isGameplayScene)
         {
             TutorialSession.StartTutorial();
         }
@@ -188,7 +190,7 @@ public class DialogueController : MonoBehaviour
         playerUsername = PlayerPrefs.GetString("Username", "Player");
 
         bool allowGameplayDuringTutorial =
-            TutorialSession.IsTutorialActive && sceneName == "main_game";
+            TutorialSession.IsTutorialActive && isGameplayScene;
 
         if (allowGameplayDuringTutorial)
         {
@@ -208,7 +210,7 @@ public class DialogueController : MonoBehaviour
         {
             tutorialOverlay.SetActive(true);
 
-            // The tutorial overlay is visual only in main_game. Let station
+            // The tutorial overlay is visual only in gameplay. Let station
             // and item input pass through it while the tutorial is active.
             if (allowGameplayDuringTutorial)
             {
@@ -738,10 +740,22 @@ public class DialogueController : MonoBehaviour
     public void LoadMainGameAfterDialogue()
     {
         // Only transition after the map dialogue finishes.
-        if (SceneManager.GetActiveScene().name != "map")
+        if (SceneManager.GetActiveScene().name != CountrySelection.MapSceneName)
             return;
 
-        Debug.Log("[DialogueController] Map dialogue finished. Loading main_game.");
+        string gameplaySceneName = CountrySelection.CurrentGameplaySceneName;
+        if (string.IsNullOrWhiteSpace(gameplaySceneName))
+        {
+            Debug.LogError(
+                $"No gameplay scene is configured for {CountrySelection.SelectedCountry}."
+            );
+            return;
+        }
+
+        Debug.Log(
+            "[DialogueController] Map dialogue finished. Loading " +
+            gameplaySceneName + "."
+        );
 
         // Make sure the tutorial session remains active for gameplay.
         if (TutorialSession.IsInitialized &&
@@ -750,7 +764,7 @@ public class DialogueController : MonoBehaviour
             TutorialSession.StartTutorial();
         }
 
-        MapGameLoading.Load("main_game");
+        MapGameLoading.Load(gameplaySceneName);
     }
 
 }

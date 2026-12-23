@@ -1018,7 +1018,6 @@ MonoBehaviour:
   tutorialPopup: {fileID: 1451247308}
   dimBackground: {fileID: 1084656244}
   tutorialSceneName: TutorialVDO
-  mainSceneName: main_game
 --- !u!1 &806885717
 GameObject:
   m_ObjectHideFlags: 0

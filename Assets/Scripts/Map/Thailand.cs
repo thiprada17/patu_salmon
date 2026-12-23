@@ -132,6 +132,7 @@ public class Thailand : MonoBehaviour
 
     public void OpenPopup()
     {
+        CountrySelection.TrySelect(CountryId.Thailand);
         GameLogger.DebugLog("Thailand", "Opening Thailand popup");
 
         if (thailandPopup != null)

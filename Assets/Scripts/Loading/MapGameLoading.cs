@@ -23,7 +23,11 @@ public sealed class MapGameLoading : MonoBehaviour
 
     public static void Load(string sceneName)
     {
-        if (requestPending || (sceneName != "map" && sceneName != "main_game"))
+        bool isSharedDestination =
+            sceneName == CountrySelection.MapSceneName ||
+            CountrySelection.IsCounterSetupScene(sceneName);
+        if (requestPending ||
+            (!isSharedDestination && !CountrySelection.IsGameplayScene(sceneName)))
             return;
 
         destinationScene = sceneName;
@@ -47,9 +51,11 @@ public sealed class MapGameLoading : MonoBehaviour
         if (loadingText == null)
             return;
 
-        loadingText.text = destinationScene == "map"
+        loadingText.text = destinationScene == CountrySelection.MapSceneName
             ? "Flying to Town Map..."
-            : "Flying to Work place...";
+            : CountrySelection.IsCounterSetupScene(destinationScene)
+                ? "Preparing the Counter..."
+                : "Flying to Work place...";
     }
 
     private IEnumerator HopLoadingText()
