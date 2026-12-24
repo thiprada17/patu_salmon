@@ -3,19 +3,18 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-/// <summary>
-/// Saves equipment ownership and installation per player and country.
-/// Installed equipment is applied at its authored scene position; this store
-/// never moves or rotates scene objects.
-/// </summary>
+/// <summary>Owns purchase, installation, and setup progress for one account and country.</summary>
 public static class CounterEquipmentStateStore
 {
+    private const int CurrentSchema = 1;
+
     [Serializable]
     private sealed class StateData
     {
-        public string[] ownedEquipmentIds = Array.Empty<string>();
+        public int schema;
+        public string[] purchasedEquipmentIds = Array.Empty<string>();
         public string[] installedEquipmentIds = Array.Empty<string>();
-        public bool initialSetupComplete;
+        public bool setupComplete;
     }
 
     private static string AccountId
@@ -27,53 +26,48 @@ public static class CounterEquipmentStateStore
         }
     }
 
+    // Keep the existing key so the new format replaces the old installation data in place.
     private static string GetKey(CountryGameplayDefinition country) =>
         $"CounterEquipment.{AccountId}.{country.Id}";
 
     public static void EnsureInitialized(CountryGameplayDefinition country)
     {
-        if (country == null)
-            return;
+        if (country == null) return;
 
-        string key = GetKey(country);
-        if (PlayerPrefs.HasKey(key))
+        StateData state = ReadState(country);
+        if (state == null || state.schema != CurrentSchema)
         {
-            StateData saved = ReadState(country);
-            if (saved == null)
-                saved = CreateInitialState(country);
-            Normalize(saved);
-            Save(country, saved);
+            Save(country, CreateInitialState(country));
             return;
         }
 
-        // Start this redesigned setup flow from its own clean state.
-        // The old layout data marked equipment as installed automatically,
-        // which is different from the new owned-but-not-installed flow.
-        StateData initial = CreateInitialState(country);
-        Normalize(initial);
-        Save(country, initial);
+        Normalize(country, state);
+        Save(country, state);
     }
 
-    private static StateData CreateInitialState(CountryGameplayDefinition country) =>
-        new StateData
+    private static StateData CreateInitialState(CountryGameplayDefinition country)
+    {
+        return new StateData
         {
-            ownedEquipmentIds = country.InitialFreeEquipmentIds,
+            schema = CurrentSchema,
+            purchasedEquipmentIds = Array.Empty<string>(),
             installedEquipmentIds = Array.Empty<string>(),
-            initialSetupComplete = false
+            setupComplete = false
         };
+    }
 
     public static bool IsInitialSetupComplete(CountryGameplayDefinition country)
     {
         StateData state = ReadInitializedState(country);
-        return state != null && state.initialSetupComplete;
+        return state != null && state.setupComplete;
     }
 
-    public static HashSet<string> GetOwnedEquipmentIds(CountryGameplayDefinition country)
+    public static HashSet<string> GetPurchasedEquipmentIds(CountryGameplayDefinition country)
     {
         StateData state = ReadInitializedState(country);
         return state == null
             ? new HashSet<string>(StringComparer.Ordinal)
-            : new HashSet<string>(state.ownedEquipmentIds, StringComparer.Ordinal);
+            : new HashSet<string>(state.purchasedEquipmentIds, StringComparer.Ordinal);
     }
 
     public static HashSet<string> GetInstalledEquipmentIds(CountryGameplayDefinition country)
@@ -84,125 +78,124 @@ public static class CounterEquipmentStateStore
             : new HashSet<string>(state.installedEquipmentIds, StringComparer.Ordinal);
     }
 
-    public static bool IsOwned(CountryGameplayDefinition country, string equipmentId) =>
+    public static bool IsPurchased(CountryGameplayDefinition country, string equipmentId) =>
         !string.IsNullOrWhiteSpace(equipmentId) &&
-        GetOwnedEquipmentIds(country).Contains(equipmentId);
+        GetPurchasedEquipmentIds(country).Contains(equipmentId);
 
     public static bool IsInstalled(CountryGameplayDefinition country, string equipmentId) =>
         !string.IsNullOrWhiteSpace(equipmentId) &&
         GetInstalledEquipmentIds(country).Contains(equipmentId);
 
-    public static string[] GetMissingOwnedRequirements(
+    public static string[] GetMissingPurchaseRequirements(
         CountryGameplayDefinition country,
-        CounterEquipmentDefinition equipment)
+        CounterEquipmentDefinition equipment) =>
+        GetMissingRequirements(country, equipment, GetPurchasedEquipmentIds(country));
+
+    public static string[] GetMissingInstallRequirements(
+        CountryGameplayDefinition country,
+        CounterEquipmentDefinition equipment) =>
+        GetMissingRequirements(country, equipment, GetInstalledEquipmentIds(country));
+
+    private static string[] GetMissingRequirements(
+        CountryGameplayDefinition country,
+        CounterEquipmentDefinition equipment,
+        HashSet<string> available)
     {
-        HashSet<string> owned = GetOwnedEquipmentIds(country);
         List<string> missing = new List<string>();
-        if (equipment == null)
-            return missing.ToArray();
-
-        foreach (string requiredId in equipment.RequiredEquipmentIds)
-            if (!string.IsNullOrWhiteSpace(requiredId) && !owned.Contains(requiredId))
-                missing.Add(requiredId);
-
+        if (country == null || equipment == null) return missing.ToArray();
+        foreach (string id in equipment.RequiredEquipmentIds)
+            if (!string.IsNullOrWhiteSpace(id) && !available.Contains(id)) missing.Add(id);
         return missing.ToArray();
     }
 
-    public static string[] GetMissingInstalledRequirements(
-        CountryGameplayDefinition country,
-        CounterEquipmentDefinition equipment)
-    {
-        HashSet<string> installed = GetInstalledEquipmentIds(country);
-        List<string> missing = new List<string>();
-        if (equipment == null)
-            return missing.ToArray();
-
-        foreach (string requiredId in equipment.RequiredEquipmentIds)
-            if (!string.IsNullOrWhiteSpace(requiredId) && !installed.Contains(requiredId))
-                missing.Add(requiredId);
-
-        return missing.ToArray();
-    }
-
-    public static bool CanPurchase(
-        CountryGameplayDefinition country,
-        CounterEquipmentDefinition equipment)
+    public static bool CanPurchase(CountryGameplayDefinition country, CounterEquipmentDefinition equipment)
     {
         if (GameFlowStateStore.Current != GameFlowState.Preparing ||
-            country == null || equipment == null ||
-            string.IsNullOrWhiteSpace(equipment.EquipmentId))
+            country == null || equipment == null || !country.HasEquipment(equipment.EquipmentId))
             return false;
-
         EnsureInitialized(country);
-        if (IsOwned(country, equipment.EquipmentId) ||
-            GetMissingOwnedRequirements(country, equipment).Length > 0)
+        if (IsPurchased(country, equipment.EquipmentId) ||
+            GetMissingPurchaseRequirements(country, equipment).Length > 0)
             return false;
-
         return equipment.Price == 0 ||
-               (CoinManager.Instance != null &&
-                CoinManager.Instance.IsStatsReady &&
-                CoinManager.Instance.TotalCoins >= equipment.Price);
+               (CoinManager.Instance != null && CoinManager.Instance.IsStatsReady &&
+                CoinManager.Instance.SavedCoins >= equipment.Price);
     }
 
-    public static bool CanInstall(
-        CountryGameplayDefinition country,
-        CounterEquipmentDefinition equipment)
+    public static bool CanInstall(CountryGameplayDefinition country, CounterEquipmentDefinition equipment)
     {
         if (GameFlowStateStore.Current != GameFlowState.Preparing ||
-            country == null || equipment == null ||
-            string.IsNullOrWhiteSpace(equipment.EquipmentId))
+            country == null || equipment == null || !country.HasEquipment(equipment.EquipmentId))
             return false;
-
         EnsureInitialized(country);
-        return IsOwned(country, equipment.EquipmentId) &&
-               (IsInstalled(country, equipment.EquipmentId) ||
-                GetMissingInstalledRequirements(country, equipment).Length == 0);
+        return IsPurchased(country, equipment.EquipmentId) &&
+               GetMissingInstallRequirements(country, equipment).Length == 0;
     }
 
-    /// <summary>
-    /// Buys an item after its prerequisites and balance have been checked.
-    /// It installs immediately when its prerequisites are already installed.
-    /// </summary>
-    public static bool TryPurchase(
-        CountryGameplayDefinition country,
-        CounterEquipmentDefinition equipment)
+    /// <summary>Purchasing changes ownership only. Installation is a separate action.</summary>
+    public static bool TryPurchase(CountryGameplayDefinition country, CounterEquipmentDefinition equipment)
     {
-        if (!CanPurchase(country, equipment))
+        if (!CanPurchase(country, equipment)) return false;
+        if (equipment.Price > 0 &&
+            (CoinManager.Instance == null || !CoinManager.Instance.TrySpendCoins(equipment.Price)))
             return false;
 
         StateData state = ReadState(country);
-        HashSet<string> owned = new HashSet<string>(state.ownedEquipmentIds, StringComparer.Ordinal);
-
-        if (equipment.Price > 0 &&
-            (CoinManager.Instance == null ||
-             !CoinManager.Instance.TrySpendCoins(equipment.Price)))
-            return false;
-
-        owned.Add(equipment.EquipmentId);
-        state.ownedEquipmentIds = ToArray(owned);
-
-        HashSet<string> installed =
-            new HashSet<string>(state.installedEquipmentIds, StringComparer.Ordinal);
-        if (GetMissingInstalledRequirements(country, equipment).Length == 0)
-            installed.Add(equipment.EquipmentId);
-        state.installedEquipmentIds = ToArray(installed);
-
+        HashSet<string> purchased = new HashSet<string>(state.purchasedEquipmentIds, StringComparer.Ordinal)
+        {
+            equipment.EquipmentId
+        };
+        state.purchasedEquipmentIds = ToArray(purchased);
         Save(country, state);
         return true;
     }
 
-    public static bool TryInstall(
-        CountryGameplayDefinition country,
-        CounterEquipmentDefinition equipment)
+    public static bool TryInstall(CountryGameplayDefinition country, CounterEquipmentDefinition equipment)
     {
-        if (!CanInstall(country, equipment))
+        if (!CanInstall(country, equipment)) return false;
+        StateData state = ReadState(country);
+        HashSet<string> installed = new HashSet<string>(state.installedEquipmentIds, StringComparer.Ordinal)
+        {
+            equipment.EquipmentId
+        };
+        state.installedEquipmentIds = ToArray(installed);
+        Save(country, state);
+        return true;
+    }
+
+    public static bool TryUninstall(CountryGameplayDefinition country, CounterEquipmentDefinition equipment)
+    {
+        if (GameFlowStateStore.Current != GameFlowState.Preparing ||
+            country == null || equipment == null ||
+            !IsInstalled(country, equipment.EquipmentId))
             return false;
 
         StateData state = ReadState(country);
-        HashSet<string> installed =
-            new HashSet<string>(state.installedEquipmentIds, StringComparer.Ordinal);
-        if (!installed.Add(equipment.EquipmentId))
-            return true;
+        HashSet<string> installed = new HashSet<string>(
+            state.installedEquipmentIds,
+            StringComparer.Ordinal);
+        installed.Remove(equipment.EquipmentId);
+
+        // Remove installed dependents too, so the saved setup never contains an
+        // installed item whose required equipment has been uninstalled.
+        bool removedDependent;
+        do
+        {
+            removedDependent = false;
+            foreach (CounterEquipmentDefinition candidate in country.CounterEquipment)
+            {
+                if (candidate == null || !installed.Contains(candidate.EquipmentId)) continue;
+                foreach (string requiredId in candidate.RequiredEquipmentIds)
+                {
+                    if (!installed.Contains(requiredId))
+                    {
+                        installed.Remove(candidate.EquipmentId);
+                        removedDependent = true;
+                        break;
+                    }
+                }
+            }
+        } while (removedDependent);
 
         state.installedEquipmentIds = ToArray(installed);
         Save(country, state);
@@ -211,65 +204,71 @@ public static class CounterEquipmentStateStore
 
     public static void MarkInitialSetupComplete(CountryGameplayDefinition country)
     {
-        if (country == null)
-            return;
-
+        if (country == null) return;
         EnsureInitialized(country);
         StateData state = ReadState(country);
-        state.initialSetupComplete = true;
+        state.setupComplete = true;
         Save(country, state);
     }
 
-    public static void ApplyInstalledEquipmentToCurrentScene(
-        CountryGameplayDefinition country)
+    public static void ApplyInstalledEquipmentToCurrentScene(CountryGameplayDefinition country)
     {
-        if (country == null)
-            return;
-
+        if (country == null) return;
         HashSet<string> installed = GetInstalledEquipmentIds(country);
         Scene scene = SceneManager.GetActiveScene();
         foreach (CounterEquipmentDefinition equipment in country.CounterEquipment)
         {
-            if (equipment == null)
-                continue;
-
+            if (equipment == null) continue;
             bool isInstalled = installed.Contains(equipment.EquipmentId);
-            GameObject equipmentObject = FindSceneObject(scene, equipment.SceneObjectName);
-            if (equipmentObject != null)
-                equipmentObject.SetActive(isInstalled);
-
             GameObject marker = FindSceneObject(scene, equipment.PositionMarkerObjectName);
-            if (marker != null)
-                marker.SetActive(!isInstalled);
+            GameObject item = marker != null
+                ? FindChildObject(marker.transform.parent, equipment.SceneObjectName)
+                : null;
+            if (item == null)
+                item = FindSceneObject(scene, equipment.SceneObjectName);
+
+            if (marker != null) marker.SetActive(!isInstalled);
+            if (item != null) item.SetActive(isInstalled);
+            foreach (string includedObjectName in equipment.IncludedSceneObjectNames)
+            {
+                GameObject includedObject = FindSceneObject(scene, includedObjectName);
+                if (includedObject != null)
+                    includedObject.SetActive(isInstalled);
+            }
+            if (marker == null || item == null)
+                Debug.LogError(
+                    $"[CounterEquipment] {equipment.EquipmentId} object lookup failed. " +
+                    $"item={(item != null ? item.name : "missing")}, " +
+                    $"position={(marker != null ? marker.name : "missing")}");
+            GameLogger.Info(
+                "CounterEquipment",
+                $"{equipment.EquipmentId}: installed={isInstalled}, " +
+                $"item={(item != null ? item.name : "missing")}, " +
+                $"position={(marker != null ? marker.name : "missing")}");
         }
     }
 
-    public static GameObject FindSceneObject(string objectName)
+    private static GameObject FindChildObject(Transform parent, string objectName)
     {
-        return FindSceneObject(SceneManager.GetActiveScene(), objectName);
+        if (parent == null || string.IsNullOrWhiteSpace(objectName)) return null;
+        foreach (Transform child in parent.GetComponentsInChildren<Transform>(true))
+            if (child != parent && child.name == objectName)
+                return child.gameObject;
+        return null;
     }
 
     private static GameObject FindSceneObject(Scene scene, string objectName)
     {
-        if (string.IsNullOrWhiteSpace(objectName) || !scene.IsValid())
-            return null;
-
+        if (string.IsNullOrWhiteSpace(objectName) || !scene.IsValid()) return null;
         foreach (GameObject root in scene.GetRootGameObjects())
-        {
-            Transform[] transforms = root.GetComponentsInChildren<Transform>(true);
-            foreach (Transform item in transforms)
-                if (item.name == objectName)
-                    return item.gameObject;
-        }
-
+            foreach (Transform item in root.GetComponentsInChildren<Transform>(true))
+                if (item.name == objectName) return item.gameObject;
         return null;
     }
 
     private static StateData ReadInitializedState(CountryGameplayDefinition country)
     {
-        if (country == null)
-            return null;
-
+        if (country == null) return null;
         EnsureInitialized(country);
         return ReadState(country);
     }
@@ -277,14 +276,10 @@ public static class CounterEquipmentStateStore
     private static StateData ReadState(CountryGameplayDefinition country)
     {
         string json = PlayerPrefs.GetString(GetKey(country), string.Empty);
-        if (string.IsNullOrWhiteSpace(json))
-            return null;
-
+        if (string.IsNullOrWhiteSpace(json)) return null;
         try
         {
-            StateData state = JsonUtility.FromJson<StateData>(json);
-            Normalize(state);
-            return state;
+            return JsonUtility.FromJson<StateData>(json);
         }
         catch (ArgumentException)
         {
@@ -292,23 +287,30 @@ public static class CounterEquipmentStateStore
         }
     }
 
-    private static void Normalize(StateData state)
+    private static void Normalize(CountryGameplayDefinition country, StateData state)
     {
-        if (state == null)
-            return;
+        HashSet<string> purchased = new HashSet<string>(StringComparer.Ordinal);
+        foreach (string id in state.purchasedEquipmentIds ?? Array.Empty<string>())
+            if (country.HasEquipment(id)) purchased.Add(id);
 
-        state.ownedEquipmentIds = ToArray(
-            new HashSet<string>(state.ownedEquipmentIds ?? Array.Empty<string>(), StringComparer.Ordinal));
-        state.installedEquipmentIds = ToArray(
-            new HashSet<string>(state.installedEquipmentIds ?? Array.Empty<string>(), StringComparer.Ordinal));
+        HashSet<string> installed = new HashSet<string>(StringComparer.Ordinal);
+        foreach (string id in state.installedEquipmentIds ?? Array.Empty<string>())
+        {
+            if (!country.HasEquipment(id)) continue;
+            installed.Add(id);
+            // Installed equipment is necessarily owned. Repair older local saves that
+            // recorded installation without also listing the item as purchased.
+            purchased.Add(id);
+        }
+
+        state.purchasedEquipmentIds = ToArray(purchased);
+        state.installedEquipmentIds = ToArray(installed);
     }
 
     private static void Save(CountryGameplayDefinition country, StateData state)
     {
-        if (country == null || state == null)
-            return;
-
-        Normalize(state);
+        if (country == null || state == null) return;
+        Normalize(country, state);
         PlayerPrefs.SetString(GetKey(country), JsonUtility.ToJson(state));
         PlayerPrefs.Save();
     }

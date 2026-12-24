@@ -13,7 +13,6 @@ public sealed class CountryGameplayDefinition : ScriptableObject
     [SerializeField] private string counterSetupSceneName;
     [SerializeField] private CountryRecipeData[] recipes = Array.Empty<CountryRecipeData>();
     [SerializeField] private CounterEquipmentDefinition[] counterEquipment = Array.Empty<CounterEquipmentDefinition>();
-    [SerializeField] private string[] initialFreeEquipmentIds = Array.Empty<string>();
     [SerializeField] private string[] earlyDayOrders = Array.Empty<string>();
     [SerializeField] private string[] intermediateDayOrders = Array.Empty<string>();
     [SerializeField] private string[] allDayOrders = Array.Empty<string>();
@@ -29,9 +28,6 @@ public sealed class CountryGameplayDefinition : ScriptableObject
     public CountryRecipeData[] Recipes => recipes ?? Array.Empty<CountryRecipeData>();
     public CounterEquipmentDefinition[] CounterEquipment =>
         counterEquipment ?? Array.Empty<CounterEquipmentDefinition>();
-    public string[] InitialFreeEquipmentIds =>
-        initialFreeEquipmentIds ?? Array.Empty<string>();
-
     public CountryRecipeData FindRecipe(string recipeId)
     {
         if (string.IsNullOrWhiteSpace(recipeId))

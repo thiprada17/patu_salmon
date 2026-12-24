@@ -15,22 +15,21 @@ public enum EquipmentCapability
 public sealed class CounterEquipmentDefinition : ScriptableObject
 {
     [SerializeField] private string equipmentId;
-    [SerializeField] private string displayName;
-    [SerializeField, TextArea(2, 5)] private string detailText;
+    [Header("Shop")]
     [SerializeField, Min(0)] private int price;
-    [SerializeField] private Sprite icon;
     [SerializeField] private string sceneObjectName;
     [SerializeField] private string positionMarkerObjectName;
+    [Tooltip("Scene objects included with this equipment and shown only while it is installed.")]
+    [SerializeField] private string[] includedSceneObjectNames = Array.Empty<string>();
+    [Tooltip("The player must already own every listed equipment item before this one can be purchased.")]
     [SerializeField] private string[] requiredEquipmentIds = Array.Empty<string>();
     [SerializeField] private EquipmentCapability[] capabilities = Array.Empty<EquipmentCapability>();
 
     public string EquipmentId => equipmentId;
-    public string DisplayName => string.IsNullOrWhiteSpace(displayName) ? equipmentId : displayName;
-    public string DetailText => detailText ?? string.Empty;
     public int Price => price;
-    public Sprite Icon => icon;
     public string SceneObjectName => sceneObjectName;
     public string PositionMarkerObjectName => positionMarkerObjectName;
+    public string[] IncludedSceneObjectNames => includedSceneObjectNames ?? Array.Empty<string>();
     public string[] RequiredEquipmentIds => requiredEquipmentIds ?? Array.Empty<string>();
     public EquipmentCapability[] Capabilities => capabilities ?? Array.Empty<EquipmentCapability>();
 }

@@ -29,10 +29,6 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 285a1a84258a4b29a5f970c2b3188e7b, type: 2}
   - {fileID: 11400000, guid: b39ae72c72d342f8a07720547d5cdb10, type: 2}
   - {fileID: 11400000, guid: 0dd850465fd24457865d962c7997c5ea, type: 2}
-  initialFreeEquipmentIds:
-  - mat
-  - cup_dispenser
-  - sink
   earlyDayOrders:
   - PlainWater
   - CocoaLatte

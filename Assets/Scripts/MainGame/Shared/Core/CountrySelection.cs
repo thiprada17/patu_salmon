@@ -91,7 +91,7 @@ public static class CountrySelection
         {
             Debug.LogWarning(
                 $"Country {country} has no gameplay definition or gameplay scene. " +
-                "Add its CountryGameplayDefinition to CountryGameplayCatalog under Assets/Controller."
+                "Add its CountryGameplayDefinition to Assets/Data/MainGame/CountryGameplayCatalog.asset."
             );
             return false;
         }

@@ -78,11 +78,12 @@ public class ShiftEnd : MonoBehaviour
         if (firerplatu != null) firerplatu.SetActive(character != "salmon");
 
         SetText(daysText, coin.WorkDays.ToString());
-        SetText(totalCoinsText, coin.TodayOrderCoins.ToString());
+        int ordersAfterPenalty = coin.TodayOrderCoins - coin.TodayPenaltyCoins;
+        SetText(totalCoinsText, ordersAfterPenalty.ToString());
         SetText(tipsText, coin.TodayTipCoins.ToString());
         SetText(outticketText, coin.TicketExpense.ToString());
         SetText(outrentText, coin.RentExpense.ToString());
-        SetText(TotalEarnText, (coin.TodayNetEarning
+        SetText(TotalEarnText, (ordersAfterPenalty + coin.TodayTipCoins
             - coin.TicketExpense - coin.RentExpense).ToString());
 
         Time.timeScale = 0f;

@@ -10,16 +10,13 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: a0f103fe83d94c91a32941e54f7c2a01, type: 3}
-  m_Name: Cocoa
+  m_Name: Milk
   m_EditorClassIdentifier: 
-  equipmentId: cocoa
-  displayName: Cocoa
-  detailText: Cocoa for making cocoa latte and mocha.
-  price: 100
-  icon: {fileID: 21300000, guid: ca84ca1ef2fd19a4c8baad4ff79ae627, type: 2}
-  sceneObjectName: cocoa
-  positionMarkerObjectName: cocoa position
+  equipmentId: milk
+  price: 150
+  sceneObjectName: milk
+  positionMarkerObjectName: milk position
   requiredEquipmentIds:
   - cup_dispenser
   capabilities:
-  - 5
+  - 4

@@ -10,6 +10,7 @@ using TMPro;
 public class CoinManager : MonoBehaviour
 {
     public static CoinManager Instance { get; private set; }
+    private static CoinManager transferSource;
 
     [Header("Recipes")]
     [SerializeField] private List<CountryRecipeData> recipes;
@@ -82,20 +83,18 @@ public class CoinManager : MonoBehaviour
     private bool statsInitializationComplete;
     private int pendingExpenseWorkDay = -1;
     private int pendingSyncDays;
-    private int counterPurchaseSpend;
     private string localStateKey;
     private bool hasUnsentProgress;
-
-    // เงินคงเหลือหลังบันทึกยอดของวันนี้แล้ว
-    public int TotalCoins =>
-        Mathf.Max(0, SavedCoins + ShiftCoins - counterPurchaseSpend);
+    private string activeUserId = string.Empty;
+    private Coroutine statsLoadRoutine;
+    private Coroutine statsSyncRoutine;
 
     public bool TrySpendCoins(int amount)
     {
-        if (amount < 0 || !statsInitializationComplete || TotalCoins < amount)
+        if (amount < 0 || !statsInitializationComplete || SavedCoins < amount)
             return false;
 
-        counterPurchaseSpend += amount;
+        SavedCoins -= amount;
         hasUnsentProgress = true;
         SaveLocalState();
         UpdateNavbar();
@@ -113,27 +112,37 @@ public class CoinManager : MonoBehaviour
 
     private void Awake()
     {
+        if (transferSource != null && transferSource != this)
+        {
+            CoinManager source = transferSource;
+            CopyRuntimeState(source);
+            AdoptSceneBindings(source);
+            Instance = this;
+            transferSource = null;
+            DontDestroyOnLoad(gameObject);
+            Destroy(source);
+            return;
+        }
+
         if (Instance != null && Instance != this)
         {
-            GameLogger.Warn(
-                "CoinManager",
-                "พบ CoinManager ซ้ำ กำลังลบตัวที่ซ้ำ"
-            );
-
-            Destroy(gameObject);
+            Instance.AdoptSceneBindings(this);
+            Destroy(this);
             return;
         }
 
         Instance = this;
+        LoadAccountState(LoginManager.UserId);
 
-        // Keep an offline checkpoint per account so switching users on the
-        // same device cannot mix their unsubmitted daily earnings.
-        string userId = LoginManager.UserId;
-        if (!string.IsNullOrEmpty(userId))
+        if (transform.childCount > 0)
         {
-            localStateKey = "CoinManager.LocalState." + userId;
-            LoadLocalState();
+            transferSource = this;
+            new GameObject("CoinManager").AddComponent<CoinManager>();
+            transferSource = null;
+            return;
         }
+
+        DontDestroyOnLoad(gameObject);
 
         GameLogger.Info(
             "CoinManager",
@@ -143,10 +152,100 @@ public class CoinManager : MonoBehaviour
 
     private void Start()
     {
+        if (Instance != this) return;
+
         GameLogger.Info("Economy", "CoinManager Start เริ่มทำงาน");
 
         UpdateNavbar();
-        StartCoroutine(LoadStats(hasRefreshedSession: false));
+        statsLoadRoutine = StartCoroutine(LoadStats(hasRefreshedSession: false));
+    }
+
+    private void Update()
+    {
+        if (Instance != this) return;
+
+        string currentUserId = LoginManager.UserId ?? string.Empty;
+        if (!string.Equals(currentUserId, activeUserId, StringComparison.Ordinal))
+            SwitchAccount(currentUserId);
+    }
+
+    private void LoadAccountState(string userId)
+    {
+        activeUserId = userId ?? string.Empty;
+        localStateKey = string.IsNullOrEmpty(activeUserId)
+            ? string.Empty
+            : "CoinManager.LocalState." + activeUserId;
+        LoadLocalState();
+        UpdateNavbar();
+    }
+
+    private void SwitchAccount(string userId)
+    {
+        if (statsLoadRoutine != null) StopCoroutine(statsLoadRoutine);
+        if (statsSyncRoutine != null) StopCoroutine(statsSyncRoutine);
+
+        SavedCoins = 0;
+        WorkDays = 0;
+        CustomersServed = 0;
+        OrderCoins = 0;
+        TipCoins = 0;
+        PenaltyCoins = 0;
+        TodayCustomersServed = 0;
+        TodayOrderCoins = 0;
+        TodayTipCoins = 0;
+        TodayPenaltyCoins = 0;
+        TicketExpense = 0;
+        RentExpense = 0;
+        pendingExpenseWorkDay = -1;
+        pendingSyncDays = 0;
+        hasUnsentProgress = false;
+        statsInitializationComplete = false;
+        isLoading = false;
+        isSaving = false;
+
+        LoadAccountState(userId);
+        statsLoadRoutine = StartCoroutine(LoadStats(hasRefreshedSession: false));
+    }
+
+    private void AdoptSceneBindings(CoinManager sceneManager)
+    {
+        recipes = sceneManager.recipes;
+        totalCoinsText = sceneManager.totalCoinsText;
+        daysText = sceneManager.daysText;
+        orderCoinsText = sceneManager.orderCoinsText;
+        tipCoinsText = sceneManager.tipCoinsText;
+        totalcustomerservedText = sceneManager.totalcustomerservedText;
+        shiftEnd = sceneManager.shiftEnd;
+        maxTip = sceneManager.maxTip;
+        angryPenalty = sceneManager.angryPenalty;
+        daysPerShift = sceneManager.daysPerShift;
+        minTicketExpense = sceneManager.minTicketExpense;
+        maxTicketExpense = sceneManager.maxTicketExpense;
+        minRentExpense = sceneManager.minRentExpense;
+        maxRentExpense = sceneManager.maxRentExpense;
+        UpdateNavbar();
+    }
+
+    private void CopyRuntimeState(CoinManager source)
+    {
+        activeUserId = source.activeUserId;
+        localStateKey = source.localStateKey;
+        SavedCoins = source.SavedCoins;
+        WorkDays = source.WorkDays;
+        CustomersServed = source.CustomersServed;
+        OrderCoins = source.OrderCoins;
+        TipCoins = source.TipCoins;
+        PenaltyCoins = source.PenaltyCoins;
+        TodayCustomersServed = source.TodayCustomersServed;
+        TodayOrderCoins = source.TodayOrderCoins;
+        TodayTipCoins = source.TodayTipCoins;
+        TodayPenaltyCoins = source.TodayPenaltyCoins;
+        TicketExpense = source.TicketExpense;
+        RentExpense = source.RentExpense;
+        pendingExpenseWorkDay = source.pendingExpenseWorkDay;
+        pendingSyncDays = source.pendingSyncDays;
+        hasUnsentProgress = source.hasUnsentProgress;
+        statsInitializationComplete = source.statsInitializationComplete;
     }
 
     private void LoadLocalState()
@@ -155,8 +254,8 @@ public class CoinManager : MonoBehaviour
             !PlayerPrefs.HasKey(localStateKey))
             return;
 
-        LocalCoinState state = JsonUtility.FromJson<LocalCoinState>(
-            PlayerPrefs.GetString(localStateKey, ""));
+        string json = PlayerPrefs.GetString(localStateKey, "");
+        LocalCoinState state = JsonUtility.FromJson<LocalCoinState>(json);
         if (state == null)
             return;
 
@@ -175,7 +274,6 @@ public class CoinManager : MonoBehaviour
         pendingExpenseWorkDay = state.pendingExpenseWorkDay;
         pendingSyncDays = state.pendingSyncDays;
         hasUnsentProgress = state.hasUnsentProgress;
-        counterPurchaseSpend = state.counterPurchaseSpend;
     }
 
     private void SaveLocalState()
@@ -199,8 +297,7 @@ public class CoinManager : MonoBehaviour
             workDays = WorkDays,
             customersServed = CustomersServed,
             pendingSyncDays = pendingSyncDays,
-            hasUnsentProgress = hasUnsentProgress,
-            counterPurchaseSpend = counterPurchaseSpend
+            hasUnsentProgress = hasUnsentProgress
         };
         PlayerPrefs.SetString(localStateKey, JsonUtility.ToJson(state));
         PlayerPrefs.Save();
@@ -209,7 +306,7 @@ public class CoinManager : MonoBehaviour
     // โหลดข้อมูลผู้เล่นจาก Backend
     private IEnumerator LoadStats(bool hasRefreshedSession)
     {
-        string userId = LoginManager.UserId;
+        string userId = activeUserId;
         string accessToken = PlayerPrefs.GetString("AccessToken", "");
 
         GameLogger.Info(
@@ -243,6 +340,9 @@ public class CoinManager : MonoBehaviour
 
             yield return request.SendWebRequest();
 
+            if (!string.Equals(userId, activeUserId, StringComparison.Ordinal))
+                yield break;
+
             if (request.result != UnityWebRequest.Result.Success)
             {
                 if (request.responseCode == 401 && !hasRefreshedSession)
@@ -261,7 +361,7 @@ public class CoinManager : MonoBehaviour
                     isLoading = false;
                     if (refreshSucceeded)
                     {
-                        yield return LoadStats(hasRefreshedSession: true);
+                        statsLoadRoutine = StartCoroutine(LoadStats(hasRefreshedSession: true));
                         yield break;
                     }
                 }
@@ -299,10 +399,23 @@ public class CoinManager : MonoBehaviour
             // sync succeeds. Otherwise refresh the persisted base from server.
             if (!hasUnsentProgress)
             {
+                if (SavedCoins != data.coin || WorkDays != data.work_days)
+                    GameLogger.Info(
+                        "Economy",
+                        $"อัปเดต PlayerPrefs จาก backend | local={SavedCoins}/{WorkDays} | " +
+                        $"backend={data.coin}/{data.work_days}");
+
                 SavedCoins = data.coin;
                 WorkDays = data.work_days;
                 CustomersServed = data.total_customers_served;
                 SaveLocalState();
+            }
+            else
+            {
+                GameLogger.Info(
+                    "Economy",
+                    $"ใช้ข้อมูล PlayerPrefs ที่ยังไม่ sync | local={SavedCoins}/{WorkDays} | " +
+                    $"backend={data.coin}/{data.work_days}");
             }
 
             UpdateNavbar();
@@ -360,6 +473,7 @@ public class CoinManager : MonoBehaviour
         TodayOrderCoins += price;
         TodayTipCoins += tip;
         TodayCustomersServed++;
+        SavedCoins += price + tip;
 
         hasUnsentProgress = true;
         SaveLocalState();
@@ -376,7 +490,7 @@ public class CoinManager : MonoBehaviour
             $"Order={price}, Tip={tip}, " +
             $"TodayCustomers={TodayCustomersServed}, " +
             $"ShiftOrder={OrderCoins}, ShiftTips={TipCoins}, " +
-            $"TotalCoins={TotalCoins}"
+            $"SavedCoins={SavedCoins}"
         );
     }
 
@@ -385,6 +499,7 @@ public class CoinManager : MonoBehaviour
     {
         PenaltyCoins += angryPenalty;
         TodayPenaltyCoins += angryPenalty;
+        SavedCoins = Mathf.Max(0, SavedCoins - angryPenalty);
 
         hasUnsentProgress = true;
         SaveLocalState();
@@ -446,6 +561,9 @@ public class CoinManager : MonoBehaviour
                     minRentExpense,
                     maxRentExpense + 1
                 );
+                SavedCoins = Mathf.Max(
+                    0,
+                    SavedCoins - TicketExpense - RentExpense);
                 pendingExpenseWorkDay = nextWorkDays;
             }
         }
@@ -460,14 +578,10 @@ public class CoinManager : MonoBehaviour
         // so a local interruption cannot roll back the pending deduction.
         SaveLocalState();
 
-        int completedDayEarnings = ShiftCoins - counterPurchaseSpend;
         int completedDayCustomers = TodayCustomersServed;
 
         // End the day locally first. This is the authoritative live state;
         // backend sync is deliberately batched and cannot make a day repeat.
-        SavedCoins = Mathf.Max(
-            0,
-            SavedCoins + completedDayEarnings - TicketExpense - RentExpense);
         WorkDays = nextWorkDays;
         CustomersServed += completedDayCustomers;
         pendingSyncDays++;
@@ -481,7 +595,6 @@ public class CoinManager : MonoBehaviour
         TicketExpense = 0;
         RentExpense = 0;
         pendingExpenseWorkDay = -1;
-        counterPurchaseSpend = 0;
         TodayCustomersServed = 0;
         TodayOrderCoins = 0;
         TodayTipCoins = 0;
@@ -498,7 +611,7 @@ public class CoinManager : MonoBehaviour
         // Send one aggregate request every completed shift. If it
         // fails, keep the checkpoint and include it in the next batch.
         if (daysPerShift > 0 && WorkDays % daysPerShift == 0)
-            StartCoroutine(SyncStats(hasRefreshedSession));
+            statsSyncRoutine = StartCoroutine(SyncStats(hasRefreshedSession));
 
         isSaving = false;
         onComplete?.Invoke(true);
@@ -510,7 +623,8 @@ public class CoinManager : MonoBehaviour
         if (pendingSyncDays <= 0)
             yield break;
 
-        if (string.IsNullOrEmpty(LoginManager.UserId) ||
+        string userId = activeUserId;
+        if (string.IsNullOrEmpty(userId) ||
             string.IsNullOrEmpty(PlayerPrefs.GetString("AccessToken", "")))
         {
             GameLogger.Warn("Economy",
@@ -520,7 +634,7 @@ public class CoinManager : MonoBehaviour
 
         FinishWorkDayRequest data = new FinishWorkDayRequest
         {
-            user_id = LoginManager.UserId,
+            user_id = userId,
             coin = SavedCoins,
             work_days = WorkDays,
             total_customers_served = CustomersServed
@@ -536,6 +650,9 @@ public class CoinManager : MonoBehaviour
                 "Bearer " + PlayerPrefs.GetString("AccessToken", ""));
             request.SetRequestHeader("Content-Type", "application/json");
             yield return request.SendWebRequest();
+
+            if (!string.Equals(userId, activeUserId, StringComparison.Ordinal))
+                yield break;
 
             if (request.result != UnityWebRequest.Result.Success)
             {
@@ -572,6 +689,14 @@ public class CoinManager : MonoBehaviour
                 yield break;
             }
 
+            if (result.coin != data.coin || result.work_days != data.work_days ||
+                result.total_customers_served != data.total_customers_served)
+                GameLogger.Warn(
+                    "Economy",
+                    $"ค่าที่ backend ตอบกลับต่างจากที่ส่ง | sent={data.coin}/{data.work_days}/" +
+                    $"{data.total_customers_served} | received={result.coin}/{result.work_days}/" +
+                    $"{result.total_customers_served}");
+
             SavedCoins = result.coin;
             WorkDays = result.work_days;
             CustomersServed = result.total_customers_served;
@@ -606,7 +731,7 @@ public class CoinManager : MonoBehaviour
 
         GameLogger.Info(
             "Economy",
-            $"RefreshNavbar | Coins={TotalCoins} | " +
+            $"RefreshNavbar | Coins={SavedCoins} | " +
             $"Days={WorkDays} | " +
             $"Customers={CustomersServed + TodayCustomersServed}"
         );
@@ -616,7 +741,7 @@ public class CoinManager : MonoBehaviour
     {
         if (totalCoinsText != null)
         {
-            totalCoinsText.text = FormatNavbarCoins(TotalCoins);
+            totalCoinsText.text = FormatNavbarCoins(SavedCoins);
         }
 
         // Order และ Tips แสดงยอดสะสมตลอดกะ
@@ -673,7 +798,6 @@ public class CoinManager : MonoBehaviour
         public int rentExpense;
         public int pendingExpenseWorkDay;
         public bool hasUnsentProgress;
-        public int counterPurchaseSpend;
     }
 
     [Serializable]

@@ -10,16 +10,13 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: a0f103fe83d94c91a32941e54f7c2a01, type: 3}
-  m_Name: CoffeeMachine
+  m_Name: Grinder
   m_EditorClassIdentifier: 
-  equipmentId: coffee_machine
-  displayName: Coffee Machine
-  detailText: Makes espresso. Requires a grinder.
-  price: 100
-  icon: {fileID: 21300000, guid: ec56cb1a82298a445bd75778bcb6f9c7, type: 2}
-  sceneObjectName: coffee machine
-  positionMarkerObjectName: coffee machine position
-  requiredEquipmentIds:
-  - grinder
-  capabilities:
-  - 3
+  equipmentId: grinder
+  price: 200
+  sceneObjectName: grinder
+  positionMarkerObjectName: ginder position
+  includedSceneObjectNames:
+  - Portfilter
+  requiredEquipmentIds: []
+  capabilities: 02000000
